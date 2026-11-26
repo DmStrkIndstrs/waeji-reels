@@ -84,8 +84,8 @@ def scaled(ov, s):
 
 def ease_out(p): return 1 - (1 - p) ** 3
 def pop(t, dur=0.16):   # 자막 팝인: 0.7→1.1→1.0 (오버슈트)
-    if t < 0.12: p = t / 0.12; return 0.7 + 0.4 * ease_out(p), ease_out(p)
-    if t < 0.24: p = (t - 0.12) / 0.12; return 1.1 - 0.1 * ease_out(p), 1.0
+    if t < 0.12: p = t / 0.12; return 0.82 + 0.23 * ease_out(p), ease_out(p)
+    if t < 0.24: p = (t - 0.12) / 0.12; return 1.05 - 0.05 * ease_out(p), 1.0
     return 1.0, 1.0
 def bounce(t):          # 스티커: 0→1.18→1.0
     if t < 0.13: p = t / 0.13; return 1.18 * ease_out(p)
@@ -100,7 +100,7 @@ def build(cfg):
     # 컷 리스트
     OFF = [0, 2.0, 3.8, 1.0]; S = []; k = 0
     for a, b, c in cfg['R']:
-        b = T if b is None else b; n = max(1, round((b - a) / 1.4)); L = (b - a) / n
+        b = T if b is None else b; n = max(1, round((b - a) / 1.7)); L = (b - a) / n
         for j in range(n):
             s = OFF[k % 4] if L <= 2.2 else 0; S.append((c, min(s, 5.9 - L), L)); k += 1
     starts = np.cumsum([0] + [d for _, _, d in S])
@@ -125,18 +125,13 @@ def build(cfg):
             fr = last.copy()
             t = fi / FPS; p = j / max(1, n - 1)
             z = (1.03 + 0.07 * p) if zin else (1.10 - 0.07 * p)
-            if j < 6 and si > 0: z += 0.10 * (1 - j / 6) ** 2                # 컷 펀치(강)
+            if j < 6 and si > 0: z += 0.07 * (1 - j / 6) ** 2                # 컷 펀치(중)
             cw, ch = W / z, H / z; cx = (W - cw) * px; cy = (H - ch) * 0.5
             fr = cv2.resize(fr[int(cy):int(cy + ch), int(cx):int(cx + cw)], (W, H), interpolation=cv2.INTER_LINEAR)
             fr = cv2.convertScaleAbs(fr, alpha=1.06, beta=-4)                # 살짝 대비
             fr = (fr.astype(np.float32) * vign).astype(np.uint8)
             if j < 3 and si > 0:                                             # 화이트 플래시
-                a = 0.30 * (1 - j / 3); fr = (fr * (1 - a) + 255 * a).astype(np.uint8)
-            if j < 2 and si > 0:                                             # RGB 글리치
-                sh = 14 - 7 * j; fr[:, :, 2] = np.roll(fr[:, :, 2], sh, axis=1); fr[:, :, 0] = np.roll(fr[:, :, 0], -sh, axis=1)
-            if j < 4 and si > 0:                                             # 화면 흔들림
-                amp = 16 * (1 - j / 4); M = np.float32([[1, 0, amp * (1 if j % 2 else -1)], [0, 1, amp * 0.6 * (-1 if j % 2 else 1)]])
-                fr = cv2.warpAffine(fr, M, (W, H), borderMode=cv2.BORDER_REFLECT)
+                a = 0.22 * (1 - j / 3); fr = (fr * (1 - a) + 255 * a).astype(np.uint8)
             endc = t >= T - 2.0
             if endc:
                 q = min(1, (t - (T - 2.0)) / 0.3); fr = (fr * (1 - 0.55 * q)).astype(np.uint8)
@@ -164,7 +159,7 @@ def build(cfg):
         i = int(at * SR); j = min(len(sfx), i + len(sig)); sfx[i:j] += sig[:j - i]
     tt = np.arange(int(0.28 * SR)) / SR
     wn = rng.standard_normal(len(tt)).astype(np.float32); wn = np.convolve(wn, np.ones(30) / 30, 'same')
-    whoosh = (wn * np.sin(np.pi * tt / tt[-1]) ** 2 * 0.55).astype(np.float32)
+    whoosh = (wn * np.sin(np.pi * tt / tt[-1]) ** 2 * 0.25).astype(np.float32)
     tp = np.arange(int(0.09 * SR)) / SR; popf = (np.sin(2 * np.pi * (520 + 1800 * tp / tp[-1]) * tp) * np.exp(-tp * 40) * 0.35).astype(np.float32)
     td = np.arange(int(0.45 * SR)) / SR; ding = ((np.sin(2 * np.pi * 1320 * td) + 0.5 * np.sin(2 * np.pi * 1980 * td)) * np.exp(-td * 9) * 0.22).astype(np.float32)
     for st in starts[1:-1]: add(whoosh, max(0, st - 0.12))
@@ -175,7 +170,7 @@ def build(cfg):
     with wave.open('sfx.wav', 'wb') as wf: wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(SR); wf.writeframes(w16.tobytes())
     out = cfg['out_mp4']
     subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', 'v2_video.mp4', '-i', 'vo.mp3', '-i', BGM, '-i', 'sfx.wav', '-filter_complex',
-                    f'[1:a]adelay=200|200,loudnorm=I=-15:TP=-1.5,aresample=44100,apad[vo];[2:a]aloop=loop=-1:size=2000000000,volume=-15dB,aresample=44100,afade=t=out:st={T-2}:d=2[bg];[3:a]volume=-3dB,aresample=44100[fx];[vo][bg][fx]amix=inputs=3:duration=longest:normalize=0[a]',
+                    f'[1:a]adelay=200|200,loudnorm=I=-15:TP=-1.5,aresample=44100,apad[vo];[2:a]aloop=loop=-1:size=2000000000,volume=-16dB,aresample=44100,afade=t=out:st={T-2}:d=2[bg];[3:a]volume=-8dB,aresample=44100[fx];[vo][bg][fx]amix=inputs=3:duration=longest:normalize=0[a]',
                     '-map', '0:v', '-map', '[a]', '-t', str(T), '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', out], check=True)
     print('done', out, T, len(S), fi)
 
