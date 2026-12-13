@@ -114,6 +114,7 @@ def build(cfg):
     vign = np.clip(1 - 0.32 * np.clip(r - 0.55, 0, 1) ** 1.5, 0, 1).astype(np.float32)[..., None]
     enc = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
                             '-c:v', 'libx264', '-crf', '19', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', 'v2_video.mp4'], stdin=subprocess.PIPE)
+    Z0 = float(cfg.get('wm_zoom', 1.08)); CYF = float(cfg.get('wm_cy', 0.3))  # 제미나이 마크(오른쪽 아래) 잘라내기
     fi = 0
     for si, (c, s0, L) in enumerate(S):
         cap = cv2.VideoCapture(f'clips/cut{c}.mp4'); cap.set(cv2.CAP_PROP_POS_FRAMES, int(s0 * FPS))
@@ -126,7 +127,8 @@ def build(cfg):
             t = fi / FPS; p = j / max(1, n - 1)
             z = (1.03 + 0.07 * p) if zin else (1.10 - 0.07 * p)
             if j < 6 and si > 0: z += 0.07 * (1 - j / 6) ** 2                # 컷 펀치(중)
-            cw, ch = W / z, H / z; cx = (W - cw) * px; cy = (H - ch) * 0.5
+            z *= Z0                                                          # 워터마크 가림용 기본 확대
+            cw, ch = W / z, H / z; cx = (W - cw) * px; cy = (H - ch) * CYF
             fr = cv2.resize(fr[int(cy):int(cy + ch), int(cx):int(cx + cw)], (W, H), interpolation=cv2.INTER_LINEAR)
             fr = cv2.convertScaleAbs(fr, alpha=1.06, beta=-4)                # 살짝 대비
             fr = (fr.astype(np.float32) * vign).astype(np.uint8)
